@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>루미와 대화하기</title>
+<style>
+  :root { --bg:#f3f4fb; --ink:#1b1c3a; --muted:#686a8c; --card:#fff; --line:#dfe1f0; --accent:#4f46e5; --state:#4f46e5; color-scheme:light; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#11122a; --ink:#eceefe; --muted:#a3a6c9; --card:#1d1f40; --line:#32355f; color-scheme:dark; } }
+  body[data-state=listening] { --state:#e11d63; }
+  body[data-state=thinking] { --state:#b7791f; }
+  body[data-state=speaking] { --state:#0d9488; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100dvh; max-width:680px; margin-inline:auto; display:flex; flex-direction:column; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 18px; position:relative; }
+  h1 { font-size:1.15rem; margin:0; }
+  summary { cursor:pointer; color:var(--muted); }
+  .panel { position:absolute; right:18px; top:48px; z-index:1; display:grid; gap:10px; padding:14px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  input { font:inherit; color:var(--ink); }
+  #code, #text { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:10px 16px; min-width:0; }
+  #log { flex:1; overflow-y:auto; padding:8px 18px; display:flex; flex-direction:column; gap:12px; }
+  #empty { margin:auto; text-align:center; }
+  #empty h2 { font-size:1.6rem; margin:0 0 16px; word-break:keep-all; }
+  #empty button { font:inherit; margin:4px; padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .msg { max-width:82%; padding:10px 16px; border-radius:20px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .assistant { align-self:flex-start; background:var(--card); border:1px solid var(--line); border-bottom-left-radius:6px; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:6px; }
+  footer { padding:8px 18px calc(16px + env(safe-area-inset-bottom)); display:grid; justify-items:center; gap:14px; }
+  #status { margin:0; min-height:1.6em; color:var(--muted); text-align:center; }
+  #mic { width:96px; height:96px; border-radius:50%; border:0; background:var(--state); display:flex; justify-content:center; align-items:center; gap:5px; cursor:pointer; box-shadow:0 0 0 10px color-mix(in srgb,var(--state) 18%,transparent); transition:background .2s; }
+  #mic:disabled { opacity:.4; }
+  #mic i { width:6px; height:14px; border-radius:3px; background:#fff; }
+  #mic i:nth-child(2), #mic i:nth-child(4) { height:26px; }
+  #mic i:nth-child(3) { height:38px; }
+  body[data-state] #mic i { animation:wave .8s ease-in-out infinite alternate; }
+  #mic i:nth-child(even) { animation-delay:-.4s !important; }
+  @keyframes wave { to { transform:scaleY(.35); } }
+  @media (prefers-reduced-motion:reduce) { #mic i { animation:none !important; } }
+  form { display:flex; gap:8px; width:100%; }
+  #text { flex:1; }
+  form button { font:inherit; border:0; border-radius:999px; padding:0 18px; background:var(--accent); color:#fff; cursor:pointer; }
+  :focus-visible { outline:3px solid var(--state); outline-offset:2px; }
+
+  /* 캐릭터와 꾸밈 */
+  body { background:radial-gradient(circle at 50% 18%, color-mix(in srgb,var(--state) 22%,transparent), transparent 55%), var(--bg); }
+  #stage { display:flex; justify-content:center; flex:none; }
+  #char { width:min(220px,28dvh); overflow:visible; }
+  #char * { transform-box:fill-box; transform-origin:center; }
+  .skin { fill:var(--state); transition:fill .4s; }
+  .body { animation:float 3s ease-in-out infinite alternate; }
+  .shadow { fill:var(--ink); opacity:.1; }
+  .face { fill:#201c4d; }
+  .eye { animation:blink 4s infinite; }
+  .open, .dots { display:none; }
+  body[data-state=listening] .eye { animation:none; transform:scale(1.25); }
+  body[data-state=listening] .antenna { animation:pulse .6s infinite alternate; }
+  body[data-state=thinking] .eyes { transform:translate(6px,-8px); }
+  body[data-state=thinking] .dots { display:block; animation:pulse .7s infinite alternate; }
+  body[data-state=speaking] .smile { display:none; }
+  body[data-state=speaking] .open { display:block; animation:talk .22s infinite alternate; }
+  @keyframes float { to { transform:translateY(-8px); } }
+  @keyframes blink { 0%,94%,100% { transform:scaleY(1); } 97% { transform:scaleY(.1); } }
+  @keyframes pulse { to { transform:scale(1.35); } }
+  @keyframes talk { from { transform:scaleY(.3); } }
+  #empty h2 { font-size:1.35rem; margin-bottom:10px; }
+  #empty button { box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 14%,transparent); }
+  .msg { box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 9%,transparent); }
+  .user { background:linear-gradient(135deg,#6366f1,#7c3aed); }
+  footer { background:color-mix(in srgb,var(--card) 75%,transparent); border-radius:28px 28px 0 0; padding-top:18px; gap:10px; }
+  #mic { width:80px; height:80px; }
+  @media (prefers-reduced-motion:reduce) { #char * { animation:none !important; } }
+  .face { fill:#3b2440; }
+  #char { width:min(240px,30dvh); filter:drop-shadow(0 10px 14px #6b3a5533); }
+  #char { cursor:pointer; }
+  .fx { display:none; }
+  body[data-mood=happy] .happy, body[data-mood=love] .happy, body[data-mood=hello] .happy, body[data-mood=love] .love, body[data-mood=sad] .sad, body[data-mood=sleep] .sleep, body[data-mood=sleep] .zzz, body[data-mood=wow] .wow { display:block; }
+  body:is([data-mood=happy],[data-mood=love],[data-mood=hello],[data-mood=sleep]) .eyes { display:none; }
+  body:is([data-mood=happy],[data-mood=love]) #char .body { animation:jump .45s infinite alternate; }
+  body[data-mood=sleep] #char .body { animation-duration:5s; }
+  body[data-mood=wow] #char .eye { animation:none; transform:scale(1.22); }
+  body[data-mood=wow] .smile { display:none; }
+  body[data-mood=wow] .open { display:block; }
+  .love, .zzz { animation:float 1s infinite alternate; }
+  @keyframes jump { to { transform:translateY(-14px); } }
+  #char .tail { transform-origin:left bottom; animation:wag 1.4s ease-in-out infinite alternate; }
+  body:is([data-mood=happy],[data-mood=love],[data-mood=hello]) #char .tail { animation-duration:.3s; }
+  body[data-mood=sad] #char .tail { animation-duration:3.5s; }
+  body[data-mood=sleep] #char .tail { animation-duration:4s; }
+  @keyframes wag { from { rotate:-10deg; } to { rotate:14deg; } }
+  /* 관절별 부드러운 움직임 */
+  #char .head, #char .ear { transform-box:view-box; transition:rotate .6s ease, scale .4s ease; }
+  #char .head { transform-origin:110px 155px; animation:nod 5s ease-in-out infinite alternate; }
+  #char .ear { transform-origin:66px 68px; animation:earL 5s ease-in-out infinite; }
+  #char .ear.r { transform-origin:154px 68px; animation-name:earR; animation-delay:.2s; }
+  #char .paw { transform-origin:center; transition:translate .4s ease, rotate .4s ease; }
+  body[data-state=listening] #char .head { animation:none; rotate:-5deg; }
+  body[data-state=listening] #char .ear { animation:none; scale:1.1; }
+  body[data-state=thinking] #char .head { animation:none; rotate:7deg; }
+  body[data-state=speaking] #char .head { animation:nod 1.2s ease-in-out infinite alternate; }
+  body[data-mood=hello] #char .paw { translate:14px -24px; animation:hi .5s ease-in-out .4s infinite alternate; }
+  body[data-mood=love] #char .head { animation:none; rotate:8deg; }
+  body[data-mood=sad] #char .head { animation:none; rotate:-6deg; translate:0 5px; }
+  body[data-mood=sad] #char .ear { animation:none; rotate:-18deg; }
+  body[data-mood=sad] #char .ear.r { rotate:18deg; }
+  body[data-mood=sleep] #char .head { animation:nod 4s ease-in-out infinite alternate; translate:0 6px; }
+  @keyframes nod { from { rotate:-2deg; } to { rotate:2deg; } }
+  @keyframes earL { 0%,70%,100% { rotate:0deg; } 82% { rotate:-5deg; } }
+  @keyframes earR { 0%,70%,100% { rotate:0deg; } 82% { rotate:5deg; } }
+  @keyframes hi { from { rotate:-14deg; } to { rotate:14deg; } }
+</style>
+</head>
+<body>
+  <header>
+    <h1>루미와 대화하기</h1>
+    <details>
+      <summary>설정</summary>
+      <div class="panel">
+        <label>대화 모델 <select id="model"></select></label>
+        <label><input type="checkbox" id="loop"> 연속 대화</label>
+        <input id="code" type="password" placeholder="접속 코드" size="12" aria-label="접속 코드">
+      </div>
+    </details>
+  </header>
+  <div id="stage">
+    <svg id="char" viewBox="0 0 220 210" role="img" aria-label="캐릭터 루미">
+      <ellipse class="shadow" cx="110" cy="198" rx="62" ry="8"/>
+      <defs><radialGradient id="fur" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fffaf3"/><stop offset="0.55" stop-color="#ffdfc0"/><stop offset="1" stop-color="#e9a878"/></radialGradient><radialGradient id="inner" cx="50%" cy="65%" r="75%"><stop offset="0" stop-color="#ffd3dd"/><stop offset="1" stop-color="#ee7f9d"/></radialGradient><radialGradient id="iris" cx="50%" cy="75%" r="75%"><stop offset="0" stop-color="#8a5a9e"/><stop offset="0.6" stop-color="#3d2350"/><stop offset="1" stop-color="#1c0f28"/></radialGradient><radialGradient id="blush" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff6f96"/><stop offset="1" stop-color="#ff6f9600"/></radialGradient><radialGradient id="white" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffe9d6"/></radialGradient></defs><g class="body">
+        <g class="tail"><path d="M148 178C204 188 218 138 190 122" fill="none" stroke="#e9ad80" stroke-width="22" stroke-linecap="round"/>
+        <path d="M148 174C198 182 210 140 189 124" fill="none" stroke="#ffdcbc" stroke-width="12" stroke-linecap="round"/></g>
+        <path d="M110 128C154 128 166 196 138 196H82C54 196 66 128 110 128Z" fill="url(#fur)"/>
+        <ellipse cx="110" cy="174" rx="25" ry="22" fill="url(#white)"/>
+        <ellipse cx="88" cy="192" rx="17" ry="11" fill="url(#white)" stroke="#e9ad80"/>
+        <g class="paw"><ellipse cx="132" cy="192" rx="17" ry="11" fill="url(#white)" stroke="#e9ad80"/><path d="M127 196v-6M137 196v-6" stroke="#d99a70" stroke-width="1.5" stroke-linecap="round"/></g>
+        <path d="M83 196v-6M93 196v-6" stroke="#d99a70" stroke-width="1.5" stroke-linecap="round"/>
+        <ellipse cx="110" cy="160" rx="42" ry="9" fill="#b9714a" opacity=".22"/>
+        <g class="head"><g class="ear"><path d="M37 92Q24 24 43 22Q65 24 98 52Z" fill="url(#fur)"/><path d="M48 74Q39 37 50 38Q64 43 80 56Z" fill="url(#inner)"/></g>
+        <g class="ear r"><path d="M183 92Q196 24 177 22Q155 24 122 52Z" fill="url(#fur)"/><path d="M172 74Q181 37 170 38Q156 43 140 56Z" fill="url(#inner)"/></g>
+        <path d="M110 40C164 40 196 74 196 108L206 122L191 124L198 137L181 137C166 155 140 162 110 162S54 155 39 137L22 137L29 124L14 122L24 108C24 74 56 40 110 40Z" fill="url(#fur)"/>
+        <path d="M98 45Q102 58 104 62M110 42V64M122 45Q118 58 116 62" fill="none" stroke="#e59a68" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+        <ellipse cx="72" cy="66" rx="20" ry="10" fill="#fff" opacity=".6" transform="rotate(-32 72 66)"/>
+        <ellipse cx="110" cy="137" rx="31" ry="21" fill="url(#white)"/>
+        <g class="eyes"><g class="eye"><ellipse cx="74" cy="108" rx="15" ry="18" fill="url(#iris)" stroke="#2a1638" stroke-width="2"/><ellipse cx="74" cy="118" rx="9" ry="5" fill="#d9a6ee" opacity=".55"/><circle cx="79" cy="100" r="6.5" fill="#fff"/><circle cx="68" cy="115" r="3" fill="#fff"/><path d="M59 98Q74 83 89 98" fill="none" stroke="#3b2440" stroke-width="3" stroke-linecap="round"/></g><g class="eye"><ellipse cx="146" cy="108" rx="15" ry="18" fill="url(#iris)" stroke="#2a1638" stroke-width="2"/><ellipse cx="146" cy="118" rx="9" ry="5" fill="#d9a6ee" opacity=".55"/><circle cx="151" cy="100" r="6.5" fill="#fff"/><circle cx="140" cy="115" r="3" fill="#fff"/><path d="M131 98Q146 83 161 98" fill="none" stroke="#3b2440" stroke-width="3" stroke-linecap="round"/></g></g>
+        <ellipse cx="51" cy="132" rx="17" ry="11" fill="url(#blush)"/>
+        <ellipse cx="169" cy="132" rx="17" ry="11" fill="url(#blush)"/>
+        <path d="M104 127Q110 123 116 127Q114 133 110 134Q106 133 104 127Z" fill="#ee6f8f"/>
+        <path class="smile" d="M98 138Q104 147 110 138Q116 147 122 138" fill="none" stroke="#4a2f45" stroke-width="3" stroke-linecap="round"/>
+        <ellipse class="open" cx="110" cy="146" rx="9" ry="9" fill="#b83b63"/>
+        <path d="M48 140L14 143M49 148L20 158M172 140L206 143M171 148L200 158" stroke="#b98a78" stroke-width="1.5" stroke-linecap="round" opacity=".7"/>
+        </g>
+        <path d="M76 158Q110 173 144 158" fill="none" stroke="#e0527d" stroke-width="7" stroke-linecap="round"/>
+        <g class="head"><g class="fx happy" fill="none" stroke="#3b2440" stroke-width="6" stroke-linecap="round"><path d="M60 114Q74 92 88 114M132 114Q146 92 160 114"/></g>
+        <path class="fx sleep" d="M60 108Q74 120 88 108M132 108Q146 120 160 108" fill="none" stroke="#3b2440" stroke-width="5" stroke-linecap="round"/>
+        <path class="fx sad" d="M68 130q-9 14 0 17q9-3 0-17M152 130q-9 14 0 17q9-3 0-17" fill="#6ec6ff"/>
+        <g class="fx love" fill="#ff5c8a" font-size="28"><text x="4" y="60">♥</text><text x="190" y="50">♥</text><text x="170" y="22">♥</text></g>
+        <text class="fx zzz" x="170" y="45" font-size="28" font-weight="700" fill="#8b8fc7">Zzz</text>
+        <text class="fx wow" x="190" y="55" font-size="48" font-weight="800" fill="#f59e0b">!</text></g>
+        <g class="antenna"><circle class="skin" cx="110" cy="172" r="9"/><circle cx="107" cy="169" r="3" fill="#fff" opacity=".7"/></g>
+      </g>
+      <g class="dots skin"><circle cx="180" cy="58" r="5"/><circle cx="194" cy="40" r="7"/><circle cx="208" cy="17" r="9"/></g>
+    </svg>
+  </div>
+  <main id="log" aria-live="polite">
+    <div id="empty">
+      <h2>안녕! 나는 루미야</h2>
+      <button>자기소개 해줘</button><button>오늘 저녁 메뉴 추천해줘</button><button>재미있는 이야기 해줘</button>
+    </div>
+  </main>
+  <footer>
+    <p id="status" role="status">마이크를 누르고 말하세요</p>
+    <button id="mic" aria-label="말하기"><i></i><i></i><i></i><i></i><i></i></button>
+    <form id="form">
+      <input id="text" placeholder="글로 입력해도 됩니다" aria-label="메시지">
+      <button>보내기</button>
+    </form>
+  </footer>
+<script>
+const $ = id => document.getElementById(id);
+const history = [];
+let busy = false, listening = false, rec = null;
+const status = t => $('status').textContent = t;
+const setState = s => s ? document.body.dataset.state = s : delete document.body.dataset.state;
+const idle = () => { setState(''); status('마이크를 누르고 말하세요'); };
+
+let moodTimer, sleepTimer;
+function mood(m, ms = 4000) {
+  clearTimeout(moodTimer);
+  if (!m) return delete document.body.dataset.mood;
+  document.body.dataset.mood = m;
+  if (ms) moodTimer = setTimeout(() => mood(''), ms);
+}
+function wake() {
+  clearTimeout(sleepTimer);
+  if (document.body.dataset.mood === 'sleep') mood('');
+  sleepTimer = setTimeout(() => (busy || listening || document.body.dataset.state) ? wake() : mood('sleep', 0), 30000);
+}
+function feel(t) {
+  if (/슬퍼|슬프|우울|힘들|속상|아파|외로|짜증/.test(t)) return 'sad';
+  if (/사랑|귀여|귀엽|예쁘|이뻐|좋아해/.test(t)) return 'love';
+  if (/대박|진짜\?|깜짝|놀라|헐/.test(t)) return 'wow';
+  if (/안녕|반가/.test(t)) return 'hello';
+  if (/좋아|고마|감사|최고|재밌|재미|신나|행복|ㅋㅋ/.test(t)) return 'happy';
+  return '';
+}
+
+function add(role, text) {
+  $('empty')?.remove();
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  d.textContent = text;
+  $('log').append(d);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+let starting = false;
+const headers = type => ({ 'Content-Type': type, 'X-Code': encodeURIComponent($('code').value) });
+
+async function listen() {
+  if (listening || starting || busy) return;
+  if (!navigator.mediaDevices || !window.MediaRecorder) return status('이 브라우저에서는 녹음할 수 없습니다');
+  starting = true;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { starting = false; mood('sad', 3000); return status('마이크 권한을 허용해 주세요'); }
+  const ctx = new AudioContext();
+  await ctx.resume();
+  const meter = ctx.createAnalyser();
+  ctx.createMediaStreamSource(stream).connect(meter);
+  const buf = new Float32Array(meter.fftSize), chunks = [], began = Date.now();
+  let lastVoice = 0, silentTimeout = false;
+  rec = new MediaRecorder(stream);
+  rec.ondataavailable = e => chunks.push(e.data);
+  // 말이 끝나고 1.5초 조용하면 자동 종료
+  const timer = setInterval(() => {
+    meter.getFloatTimeDomainData(buf);
+    const now = Date.now();
+    if (Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length) > 0.02) lastVoice = now;
+    silentTimeout = !lastVoice && now - began > 8000;
+    if (silentTimeout || (lastVoice && now - lastVoice > 1500) || now - began > 30000) rec.stop();
+  }, 100);
+  rec.onstop = () => {
+    clearInterval(timer);
+    stream.getTracks().forEach(t => t.stop());
+    ctx.close();
+    listening = false;
+    if (silentTimeout) return idle();
+    recognize(new Blob(chunks, { type: rec.mimeType }));
+  };
+  rec.start();
+  starting = false;
+  listening = true;
+  wake();
+  mood('');
+  setState('listening');
+  status('듣고 있어요. 다 말했으면 눌러도 됩니다');
+}
+
+async function recognize(blob) {
+  busy = true;
+  setState('thinking');
+  status('받아 적는 중');
+  try {
+    const res = await fetch('/stt', { method: 'POST', headers: headers('application/octet-stream'), body: blob });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    busy = false;
+    if (data.text) return send(data.text);
+    setState('');
+    status('잘 못 들었어요. 다시 말해 주세요');
+  } catch (err) {
+    busy = false;
+    setState('');
+    mood('sad', 4000);
+    status(err.message);
+  }
+}
+
+function speak(text) {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ko-KR';
+  const voice = speechSynthesis.getVoices().find(v => v.lang.startsWith('ko') && v.localService);
+  if (!voice) { setState(''); return status('설치된 한국어 음성이 없어 글로만 답합니다'); }
+  u.voice = voice;
+  u.onend = u.onerror = () => {
+    if (document.body.dataset.state !== 'speaking') return;
+    idle();
+    if ($('loop').checked) listen();
+  };
+  setState('speaking');
+  status('답하는 중. 마이크를 누르면 끊고 말할 수 있어요');
+  speechSynthesis.speak(u);
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text || busy) return;
+  busy = true;
+  speechSynthesis.cancel();
+  add('user', text);
+  wake();
+  mood('');
+  history.push({ role: 'user', content: text });
+  setState('thinking');
+  status('생각하는 중');
+  try {
+    const res = await fetch('/chat', {
+      method: 'POST',
+      headers: headers('application/json'),
+      body: JSON.stringify({ messages: history.slice(-10), model: $('model').value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    history.push({ role: 'assistant', content: data.reply });
+    add('assistant', data.reply);
+    busy = false;
+    mood(feel(text));
+    speak(data.reply);
+  } catch (err) {
+    history.pop();
+    busy = false;
+    setState('');
+    status(err.message);
+    mood('sad', 5000);
+  }
+}
+
+$('char').onclick = () => { wake(); mood('love', 2000); };
+document.addEventListener('keydown', wake);
+document.addEventListener('pointerdown', wake);
+fetch('/models').then(r => r.json()).then(d => {
+  for (const m of d.models) $('model').add(new Option(m, m, false, m === d.default));
+}).catch(() => status('모델 목록을 불러오지 못했습니다'));
+speechSynthesis.getVoices();
+mood('hello', 2500);
+wake();
+$('mic').onclick = () => {
+  speechSynthesis.cancel();
+  if (listening) rec.stop(); else listen();
+};
+$('empty').onclick = e => { if (e.target.tagName === 'BUTTON') send(e.target.textContent); };
+$('form').onsubmit = e => {
+  e.preventDefault();
+  if (busy) return;
+  send($('text').value);
+  $('text').value = '';
+};
+</script>
+</body>
+</html>
